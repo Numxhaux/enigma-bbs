@@ -404,6 +404,32 @@ describe('ftn_util — getMessageBodyEncoding() (#1298)', () => {
 // Import: CHRS through the real packet path
 // -------------------------------------------------------------------------
 
+describe('FTN import — legacy IBMPC and CODEPAGE (#1307)', () => {
+    it('decodes an IBMPC message with its declared code page', async () => {
+        const text = 'Привет, мир!';
+        const msg = await importText(
+            ['CODEPAGE: 866', 'CHRS: IBMPC 2'],
+            iconv.encode(text, 'cp866')
+        );
+        assert.equal(msg.message.trim(), text);
+        assert.equal(explicitEncoding(msg), 'cp866');
+    });
+
+    it('keeps the IBMPC default for a code page it cannot decode', async () => {
+        const text = 'café, déjà vu!';
+        const msg = await importText(['CHRS: IBMPC 2', 'CODEPAGE: 999999'], cp437(text));
+        assert.equal(msg.message.trim(), text);
+        assert.equal(explicitEncoding(msg), undefined);
+    });
+
+    it('does not override a modern CHRS identifier', async () => {
+        const text = 'café, déjà vu!';
+        const msg = await importText(['CHRS: LATIN-1 2', 'CODEPAGE: 866'], latin1(text));
+        assert.equal(msg.message.trim(), text);
+        assert.equal(explicitEncoding(msg), undefined);
+    });
+});
+
 describe('FTN import — the CHRS kludge (#1298)', () => {
     //  bytes that are not UTF-8 and read differently in every code page below
     const LEGACY_BYTES = Buffer.from([0x41, 0xe9, 0x20, 0xa4, 0x20, 0xf1, 0x20, 0x8e]);

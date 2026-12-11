@@ -170,16 +170,14 @@ function getExplicitEncoding(choice, chrs) {
 }
 
 //
-//  The values of the body's CHRS kludge lines, in order (FTS-5003), or of its
-//  CHARSET lines, the older name, when it has no CHRS. undefined for neither.
-//  Matched the way kludge lines are read: any case, spaces around the ':' or
-//  none, ending at a CR, an LF or the end of the body.
-//
+//  Read the original charset declaration and the optional legacy CODEPAGE
+//  before decoding the body. The first value of each kludge wins.
 const CHARSET_KLUDGE_MAX_LENGTH = 64;
 
 function getCharacterSetKludges(body) {
-    const chrs = [];
-    const charset = [];
+    let chrs;
+    let charset;
+    let codePage;
     let lineStart = 0;
     while (lineStart < body.length) {
         let lineEnd = lineStart;
@@ -192,9 +190,7 @@ function getCharacterSetKludges(body) {
         }
 
         if (0x01 === body[lineStart]) {
-            //  "CHRS" or "CHARSET", spaces, ':', spaces, then a value of a few
-            //  characters: look no further than that
-            const name = /^(CHRS|CHARSET)[ \t]*:/i.exec(
+            const name = /^(CHRS|CHARSET|CODEPAGE)[ \t]*:/i.exec(
                 body.toString('latin1', lineStart + 1, Math.min(lineEnd, lineStart + 32))
             );
             if (name) {
@@ -213,7 +209,17 @@ function getCharacterSetKludges(body) {
                     )
                     .trim();
                 if (value) {
-                    ('CHRS' === name[1].toUpperCase() ? chrs : charset).push(value);
+                    switch (name[1].toUpperCase()) {
+                        case 'CHRS':
+                            chrs ??= value;
+                            break;
+                        case 'CHARSET':
+                            charset ??= value;
+                            break;
+                        case 'CODEPAGE':
+                            codePage ??= value;
+                            break;
+                    }
                 }
             }
         }
@@ -221,10 +227,7 @@ function getCharacterSetKludges(body) {
         lineStart = lineEnd + 1;
     }
 
-    if (chrs.length > 0) {
-        return chrs;
-    }
-    return charset.length > 0 ? charset : undefined;
+    return { chrs: chrs || charset, codePage };
 }
 
 class PacketHeader {
@@ -806,9 +809,11 @@ function Packet(options) {
                     //  The CHRS kludge says what the body should be in; the
                     //  bytes have the last word (see getMessageBodyEncoding()).
                     //
+                    const { chrs, codePage } = getCharacterSetKludges(messageBodyBuffer);
                     const choice = ftn.getMessageBodyEncoding(
                         messageBodyBuffer,
-                        getCharacterSetKludges(messageBodyBuffer)
+                        chrs,
+                        codePage
                     );
                     messageBodyData.encoding = choice;
 

@@ -1103,7 +1103,7 @@ function getC1Encoding(body, declared) {
     return twinFits ? twin : 'cp437';
 }
 
-function getMessageBodyEncoding(body, chrs) {
+function getMessageBodyEncoding(body, chrs, codePage) {
     if (Array.isArray(chrs)) {
         chrs = chrs[0];
     }
@@ -1113,6 +1113,19 @@ function getMessageBodyEncoding(body, chrs) {
         : undefined;
     if (declared && !iconv.encodingExists(declared)) {
         declared = undefined;
+    }
+
+    // FTS-5003 CODEPAGE refines the old IBMPC designation, not modern CHRS
+    // values. Leave the normal decoder and its fallbacks unchanged.
+    if (
+        _.isString(chrs) &&
+        /^IBMPC(?:\s|$)/i.test(chrs.trim()) &&
+        /^\d+$/.test(codePage)
+    ) {
+        const encoding = `cp${codePage}`;
+        if (iconv.encodingExists(encoding)) {
+            declared = encoding;
+        }
     }
 
     const choice = (encoding, reason, fallback) => {
